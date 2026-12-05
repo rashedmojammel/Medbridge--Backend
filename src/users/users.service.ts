@@ -5,6 +5,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import * as bcrypt from 'bcrypt';
 import { DataSource, Repository } from 'typeorm';
 import { UserRole } from '../auth/user-role.enum';
+import { Facilities } from '../facilities/facilities.entity';
 import { Doctors } from './doctors.entity';
 import { HealthWorkers } from './health-workers.entity';
 import { Staff } from './staff.entity';
@@ -25,6 +26,7 @@ export class UsersService {
     @InjectRepository(Doctors) private doctorsRepo: Repository<Doctors>,
     @InjectRepository(HealthWorkers) private chwRepo: Repository<HealthWorkers>,
     @InjectRepository(Staff) private staffRepo: Repository<Staff>,
+    @InjectRepository(Facilities) private facilitiesRepo: Repository<Facilities>,
     private dataSource: DataSource,
   ) {}
 
@@ -78,7 +80,9 @@ export class UsersService {
   // ---------- Admin CRUD (FR-2.1) ----------
 
   async findAll(role?: UserRole, status?: string, search?: string) {
-    const qb = this.usersRepo.createQueryBuilder('u');
+    const qb = this.usersRepo
+      .createQueryBuilder('u')
+      .leftJoinAndSelect('u.facility', 'f');
     if (role) qb.andWhere('u.role = :role', { role });
     if (status === 'active') qb.andWhere('u.isActive = true');
     if (status === 'inactive') qb.andWhere('u.isActive = false');
@@ -87,7 +91,10 @@ export class UsersService {
   }
 
   async findOne(id: number) {
-    const user = await this.usersRepo.findOne({ where: { id } });
+    const user = await this.usersRepo.findOne({
+      where: { id },
+      relations: { facility: true },
+    });
     if (!user) throw new NotFoundException('User not found');
     let profile: any = null;
     if (user.role === UserRole.DOCTOR)
@@ -106,6 +113,14 @@ export class UsersService {
     const existing = await this.usersRepo.findOne({ where: { email: dto.email } });
     if (existing) throw new ConflictException('Email already exists');
 
+    if (dto.role === UserRole.FACILITY_COORDINATOR && !dto.facilityId) {
+      throw new BadRequestException('A facility must be selected for a facility coordinator');
+    }
+    const facility = dto.facilityId
+      ? await this.facilitiesRepo.findOne({ where: { id: dto.facilityId } })
+      : null;
+    if (dto.facilityId && !facility) throw new NotFoundException('Facility not found');
+
     const hashed = await bcrypt.hash(dto.password, 10);
 
     return this.dataSource.transaction(async (manager) => {
@@ -117,6 +132,8 @@ export class UsersService {
           password: hashed,
           role: dto.role,
           isPublic: dto.isPublic ?? false,
+          facility,
+          transportProvider: dto.transportProvider,
         }),
       );
 
@@ -144,14 +161,22 @@ export class UsersService {
   }
 
   async updateUser(id: number, dto: UpdateUserDto) {
-    const user = await this.usersRepo.findOne({ where: { id } });
+    const user = await this.usersRepo.findOne({ where: { id }, relations: { facility: true } });
     if (!user) throw new NotFoundException('User not found');
     Object.assign(user, {
       fullName: dto.fullName ?? user.fullName,
       phone: dto.phone ?? user.phone,
       isPublic: dto.isPublic ?? user.isPublic,
       isActive: dto.isActive ?? user.isActive,
+      transportProvider: dto.transportProvider ?? user.transportProvider,
     });
+    if (dto.facilityId !== undefined) {
+      const facility = dto.facilityId
+        ? await this.facilitiesRepo.findOne({ where: { id: dto.facilityId } })
+        : null;
+      if (dto.facilityId && !facility) throw new NotFoundException('Facility not found');
+      user.facility = facility;
+    }
     await this.usersRepo.save(user);
 
     // update role-specific profile fields if provided

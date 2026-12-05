@@ -59,7 +59,10 @@ export class AuthService {
 
   /** FR-1.2 Login by EMAIL. Generic error message - no user-existence leak */
   async login(dto: LoginDto) {
-    const user = await this.usersRepo.findOne({ where: { email: dto.email } });
+    const user = await this.usersRepo.findOne({
+      where: { email: dto.email },
+      relations: { facility: true },
+    });
     if (!user || !user.isActive) throw new UnauthorizedException('Invalid credentials');
 
     const ok = await bcrypt.compare(dto.password, user.password);
@@ -72,7 +75,16 @@ export class AuthService {
     const payload = { sub: user.id, email: user.email, role: user.role, name: user.fullName };
     return {
       access_token: this.jwtService.sign(payload),
-      user: { id: user.id, fullName: user.fullName, email: user.email, role: user.role },
+      user: {
+        id: user.id,
+        fullName: user.fullName,
+        email: user.email,
+        role: user.role,
+        facility: user.facility
+          ? { id: user.facility.id, name: user.facility.name, district: user.facility.district }
+          : null,
+        transportProvider: user.transportProvider ?? null,
+      },
     };
   }
 }

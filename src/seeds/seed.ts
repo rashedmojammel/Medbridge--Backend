@@ -29,13 +29,19 @@ import * as bcrypt from 'bcrypt';
 import {
   AppointmentStatus,
   AuditAction,
+  AvailabilityStatus,
   ConsultationStatus,
   DiaryMood,
   DispenseStatus,
+  FacilityType,
   NotificationType,
   PrescriptionStatus,
+  ReferralOutcomeCategory,
   ReferralStatus,
   ReferralUrgency,
+  TransportPriority,
+  TransportStatus,
+  TransportType,
   TreatmentPlanStatus,
   TriageStatus,
   UserRole,
@@ -59,7 +65,13 @@ import { MedicineInventory } from '../medicines/medicine-inventory.entity';
 import { MedicineAlternatives } from '../medicines/medicine-alternatives.entity';
 import { Appointments } from '../appointments/appointments.entity';
 import { Notifications } from '../notifications/notifications.entity';
+import { Facilities } from '../facilities/facilities.entity';
+import { FacilityServices } from '../facilities/facility-services.entity';
 import { Referrals } from '../referrals/referrals.entity';
+import { ReferralStatusHistory } from '../referrals/referral-status-history.entity';
+import { ReferralOutcomes } from '../referrals/referral-outcomes.entity';
+import { TransportRequests } from '../transports/transport-requests.entity';
+import { TransportStatusHistory } from '../transports/transport-status-history.entity';
 import { FieldVisits } from '../visits/field-visits.entity';
 import { DiaryEntries } from '../diary/diary-entries.entity';
 import { DoctorAvailability } from '../availability/doctor-availability.entity';
@@ -75,8 +87,10 @@ const ENTITIES = [
   Users, Doctors, HealthWorkers, Staff, Patients, VitalSigns, SymptomReports,
   Consultations, ChatMessages, Prescriptions, PrescriptionItems, DispenseRecords,
   TreatmentPlans, Medicines, MedicineInventory, MedicineAlternatives, Appointments,
-  Notifications, Referrals, FieldVisits, DiaryEntries, DoctorAvailability, TimeOff,
-  PrescriptionTemplates, TemplateItems, SystemSettings, AuditLogs, PasswordResets,
+  Notifications, Facilities, FacilityServices, Referrals, ReferralStatusHistory,
+  ReferralOutcomes, TransportRequests, TransportStatusHistory, FieldVisits,
+  DiaryEntries, DoctorAvailability, TimeOff, PrescriptionTemplates, TemplateItems,
+  SystemSettings, AuditLogs, PasswordResets,
 ];
 
 // Prefer a single DATABASE_URL (Render and most hosts provide one) so that
@@ -478,14 +492,106 @@ const CRITICAL_COMPLAINTS = [
   'Fainted twice today, very weak pulse',
 ];
 
-/** Free text on the referral form - stored as the label the UI shows. */
-const FACILITIES = [
-  { name: 'Lakshmipur Sadar Hospital', type: 'District hospital', dept: 'Emergency' },
-  { name: 'Ramgati Upazila Health Complex', type: 'Community health centre', dept: 'Outpatient' },
-  { name: 'Noakhali Medical College Hospital', type: 'Medical college', dept: 'Cardiology' },
-  { name: 'Chandpur General Hospital', type: 'District hospital', dept: 'Orthopaedics' },
-  { name: 'Popular Diagnostic Centre, Feni', type: 'Diagnostic centre', dept: 'Radiology' },
-  { name: 'Sonapur Specialist Clinic', type: 'Specialist clinic', dept: 'Obstetrics' },
+/**
+ * Receiving-facility directory. Availability is evidence with a provenance
+ * (VERIFIED/REPORTED/UNKNOWN), never a live promise of a bed or a vehicle.
+ */
+const FACILITY_SEED = [
+  {
+    name: 'Lakshmipur Sadar Hospital',
+    type: FacilityType.DISTRICT_HOSPITAL,
+    district: 'Lakshmipur',
+    upazila: 'Sadar',
+    address: 'Hospital Road, Lakshmipur Sadar',
+    phone: '+88038112345',
+    emergencyAvailable: true,
+    emergencyAvailability: AvailabilityStatus.VERIFIED,
+    dept: 'Emergency',
+    services: [
+      { name: 'Emergency department', specialty: 'Emergency medicine', isEmergency: true, availability: AvailabilityStatus.VERIFIED },
+      { name: 'General surgery', specialty: 'Surgery', isEmergency: false, availability: AvailabilityStatus.REPORTED },
+      { name: 'X-ray and ECG', specialty: 'Diagnostics', isEmergency: false, availability: AvailabilityStatus.VERIFIED },
+    ],
+  },
+  {
+    name: 'Ramgati Upazila Health Complex',
+    type: FacilityType.HEALTH_CENTRE,
+    district: 'Lakshmipur',
+    upazila: 'Ramgati',
+    address: 'Upazila Health Complex, Ramgati',
+    phone: '+88038112468',
+    emergencyAvailable: true,
+    emergencyAvailability: AvailabilityStatus.REPORTED,
+    dept: 'Outpatient',
+    services: [
+      { name: 'Outpatient consultation', specialty: 'General medicine', isEmergency: false, availability: AvailabilityStatus.VERIFIED },
+      { name: 'Basic emergency care', specialty: 'Emergency medicine', isEmergency: true, availability: AvailabilityStatus.REPORTED },
+      { name: 'Maternal health', specialty: 'Obstetrics', isEmergency: false, availability: AvailabilityStatus.REPORTED },
+    ],
+  },
+  {
+    name: 'Noakhali Medical College Hospital',
+    type: FacilityType.MEDICAL_COLLEGE,
+    district: 'Noakhali',
+    upazila: 'Sadar',
+    address: 'Medical College Road, Noakhali Sadar',
+    phone: '+880321123456',
+    emergencyAvailable: true,
+    emergencyAvailability: AvailabilityStatus.VERIFIED,
+    dept: 'Cardiology',
+    services: [
+      { name: 'Cardiology', specialty: 'Cardiology', isEmergency: true, availability: AvailabilityStatus.VERIFIED },
+      { name: 'Intensive care unit', specialty: 'Critical care', isEmergency: true, availability: AvailabilityStatus.REPORTED },
+      { name: 'CT scan', specialty: 'Radiology', isEmergency: false, availability: AvailabilityStatus.VERIFIED },
+    ],
+  },
+  {
+    name: 'Chandpur General Hospital',
+    type: FacilityType.DISTRICT_HOSPITAL,
+    district: 'Chandpur',
+    upazila: 'Sadar',
+    address: 'Station Road, Chandpur Sadar',
+    phone: '+88084112345',
+    emergencyAvailable: true,
+    emergencyAvailability: AvailabilityStatus.REPORTED,
+    dept: 'Orthopaedics',
+    services: [
+      { name: 'Orthopaedic clinic', specialty: 'Orthopaedics', isEmergency: false, availability: AvailabilityStatus.VERIFIED },
+      { name: 'X-ray', specialty: 'Radiology', isEmergency: false, availability: AvailabilityStatus.VERIFIED },
+      { name: 'Emergency department', specialty: 'Emergency medicine', isEmergency: true, availability: AvailabilityStatus.UNKNOWN },
+    ],
+  },
+  {
+    name: 'Popular Diagnostic Centre, Feni',
+    type: FacilityType.DIAGNOSTIC_CENTRE,
+    district: 'Feni',
+    upazila: 'Sadar',
+    address: 'Trunk Road, Feni Sadar',
+    phone: '+88033112345',
+    emergencyAvailable: false,
+    emergencyAvailability: AvailabilityStatus.UNKNOWN,
+    dept: 'Radiology',
+    services: [
+      { name: 'Ultrasound', specialty: 'Radiology', isEmergency: false, availability: AvailabilityStatus.VERIFIED },
+      { name: 'Pathology laboratory', specialty: 'Laboratory', isEmergency: false, availability: AvailabilityStatus.VERIFIED },
+      { name: 'CT scan', specialty: 'Radiology', isEmergency: false, availability: AvailabilityStatus.REPORTED },
+    ],
+  },
+  {
+    name: 'Sonapur Specialist Clinic',
+    type: FacilityType.SPECIALIST_CLINIC,
+    district: 'Lakshmipur',
+    upazila: 'Raipur',
+    address: 'Sonapur Bazar, Raipur',
+    phone: '+88038115678',
+    emergencyAvailable: false,
+    emergencyAvailability: AvailabilityStatus.REPORTED,
+    dept: 'Obstetrics',
+    services: [
+      { name: 'Obstetric clinic', specialty: 'Obstetrics', isEmergency: false, availability: AvailabilityStatus.REPORTED },
+      { name: 'Antenatal ultrasound', specialty: 'Obstetrics', isEmergency: false, availability: AvailabilityStatus.VERIFIED },
+    ],
+  },
 ];
 
 const FREQUENCIES = ['Once daily', 'Twice daily', 'Three times daily', 'Every 8 hours', 'At night', 'As needed'];
@@ -546,6 +652,56 @@ async function seed() {
     })),
   );
   track('system_settings', DEFAULT_SETTINGS.length);
+
+  // ---------- Facilities ----------
+  // Facilities are created before the users who coordinate them so every
+  // coordinator has a real scope to be authorized against.
+  const facilities: Facilities[] = [];
+  for (const seed of FACILITY_SEED) {
+    const facility = await repo(Facilities).save(
+      repo(Facilities).create({
+        name: seed.name,
+        type: seed.type,
+        address: seed.address,
+        district: seed.district,
+        upazila: seed.upazila,
+        phone: seed.phone,
+        emergencyAvailable: seed.emergencyAvailable,
+        emergencyAvailability: seed.emergencyAvailability,
+        acceptingReferrals: true,
+        isVerified: true,
+        lastVerifiedAt: daysAgo(int(0, 20), int(9, 17)),
+        operatingHours: 'Emergency 24/7; outpatient 08:00-20:00',
+        referralInstructions:
+          'Call the facility phone before sending an emergency. Bring the referral code and the patient card.',
+        contactPerson: `${pick(GIVEN_NAMES)} ${pick(FAMILY_NAMES)}`,
+        services: seed.services.map((s) => ({
+          name: s.name,
+          specialty: s.specialty,
+          isEmergency: s.isEmergency,
+          availability: s.availability,
+          lastUpdatedAt: daysAgo(int(0, 14), int(8, 18)),
+        })),
+      }),
+    );
+    facilities.push(facility);
+  }
+  await repo(FacilityServices).save(
+    facilities.flatMap((facility, i) =>
+      FACILITY_SEED[i].services.map((s) =>
+        repo(FacilityServices).create({
+          facility,
+          name: s.name,
+          specialty: s.specialty,
+          isEmergency: s.isEmergency,
+          availability: s.availability,
+          lastUpdatedAt: daysAgo(int(0, 14), int(8, 18)),
+        }),
+      ),
+    ),
+  );
+  track('facilities', facilities.length);
+  track('facility_services', FACILITY_SEED.reduce((n, f) => n + f.services.length, 0));
 
   // ---------- Admin ----------
   const admin = await usersRepo.save(
@@ -642,6 +798,55 @@ async function seed() {
   );
   await repo(Staff).save({ user: receptionist, department: 'Front Desk', designation: 'Coordinator' });
 
+  // ---------- Receiving-facility coordinators ----------
+  // Each account is scoped to one facility; the server re-checks that scope on
+  // every referral action rather than trusting a client-supplied facility id.
+  const facilityCoordinators: Users[] = [];
+  for (let i = 0; i < 3; i++) {
+    const facility = facilities[i];
+    const user = await usersRepo.save(
+      usersRepo.create({
+        fullName: `${pick(GIVEN_NAMES)} ${pick(FAMILY_NAMES)}`,
+        email: `facility${i + 1}@medbridge.com`,
+        phone: `+8801510${String(100000 + i).padStart(6, '0')}`,
+        password,
+        role: UserRole.FACILITY_COORDINATOR,
+        isActive: true,
+        facility,
+        profileImage: nextAvatar(),
+      }),
+    );
+    await repo(Staff).save({
+      user,
+      department: 'Referral Coordination',
+      designation: `Coordinator - ${facility.name}`,
+    });
+    facilityCoordinators.push(user);
+  }
+
+  // ---------- Transport coordinators ----------
+  const transportCoordinators: Users[] = [];
+  for (let i = 0; i < 2; i++) {
+    const user = await usersRepo.save(
+      usersRepo.create({
+        fullName: `${pick(GIVEN_NAMES)} ${pick(FAMILY_NAMES)}`,
+        email: `transport${i + 1}@medbridge.com`,
+        phone: `+8801511${String(100000 + i).padStart(6, '0')}`,
+        password,
+        role: UserRole.TRANSPORT_COORDINATOR,
+        isActive: true,
+        transportProvider: i === 0 ? 'Lakshmipur Ambulance Network' : 'Noakhali Emergency Transport',
+        profileImage: nextAvatar(),
+      }),
+    );
+    await repo(Staff).save({
+      user,
+      department: 'Transport Coordination',
+      designation: 'Transport Coordinator',
+    });
+    transportCoordinators.push(user);
+  }
+
   // One deactivated account so the admin user list has an inactive row to show.
   await usersRepo.save(
     usersRepo.create({
@@ -655,7 +860,16 @@ async function seed() {
       profileImage: nextAvatar(),
     }),
   );
-  track('users', 1 + doctors.length + chws.length + pharmacists.length + 2);
+  track(
+    'users',
+    1 +
+      doctors.length +
+      chws.length +
+      pharmacists.length +
+      facilityCoordinators.length +
+      transportCoordinators.length +
+      2,
+  );
 
   // ---------- Doctor availability ----------
   // Sun-Thu mornings for everyone, plus afternoons for the first three. Friday
@@ -1215,35 +1429,79 @@ async function seed() {
   track('treatment_plans', planRows.length);
 
   // ---------- Referrals ----------
-  const referralRows: Partial<Referrals>[] = [];
+  // The full lifecycle is represented, including the legacy PENDING /
+  // ACKNOWLEDGED values that already exist in production. Each row links the
+  // structured receiving facility while keeping facilityName for old clients.
   const referralStates: [ReferralStatus, ReferralUrgency][] = [
-    [ReferralStatus.PENDING, ReferralUrgency.EMERGENCY],
-    [ReferralStatus.PENDING, ReferralUrgency.URGENT],
-    [ReferralStatus.PENDING, ReferralUrgency.ROUTINE],
-    [ReferralStatus.ACKNOWLEDGED, ReferralUrgency.URGENT],
-    [ReferralStatus.ACKNOWLEDGED, ReferralUrgency.ROUTINE],
-    [ReferralStatus.ACKNOWLEDGED, ReferralUrgency.EMERGENCY],
+    [ReferralStatus.SENT, ReferralUrgency.EMERGENCY],
+    [ReferralStatus.SENT, ReferralUrgency.URGENT],
+    [ReferralStatus.UNDER_REVIEW, ReferralUrgency.URGENT],
+    [ReferralStatus.ACCEPTED, ReferralUrgency.ROUTINE],
+    [ReferralStatus.AWAITING_TRANSPORT, ReferralUrgency.EMERGENCY],
+    [ReferralStatus.TRANSPORT_ASSIGNED, ReferralUrgency.URGENT],
+    [ReferralStatus.IN_TRANSIT, ReferralUrgency.EMERGENCY],
+    [ReferralStatus.ARRIVED, ReferralUrgency.URGENT],
+    [ReferralStatus.UNDER_CARE, ReferralUrgency.ROUTINE],
     [ReferralStatus.COMPLETED, ReferralUrgency.URGENT],
     [ReferralStatus.COMPLETED, ReferralUrgency.ROUTINE],
-    [ReferralStatus.COMPLETED, ReferralUrgency.EMERGENCY],
-    [ReferralStatus.COMPLETED, ReferralUrgency.ROUTINE],
-    [ReferralStatus.CANCELLED, ReferralUrgency.ROUTINE],
+    [ReferralStatus.REJECTED, ReferralUrgency.ROUTINE],
     [ReferralStatus.CANCELLED, ReferralUrgency.URGENT],
+    [ReferralStatus.PENDING, ReferralUrgency.EMERGENCY],
+    [ReferralStatus.ACKNOWLEDGED, ReferralUrgency.ROUTINE],
   ];
 
-  referralStates.forEach(([status, urgency], i) => {
-    const patient = patients[i * 3];
-    const facility = FACILITIES[i % FACILITIES.length];
+  const transportForStatus: Partial<Record<ReferralStatus, TransportStatus>> = {
+    [ReferralStatus.AWAITING_TRANSPORT]: TransportStatus.REQUESTED,
+    [ReferralStatus.TRANSPORT_ASSIGNED]: TransportStatus.ASSIGNED,
+    [ReferralStatus.IN_TRANSIT]: TransportStatus.IN_TRANSIT,
+    [ReferralStatus.ARRIVED]: TransportStatus.ARRIVED,
+    [ReferralStatus.UNDER_CARE]: TransportStatus.COMPLETED,
+    [ReferralStatus.COMPLETED]: TransportStatus.COMPLETED,
+  };
+
+  const facilitySideStatuses = new Set<ReferralStatus>([
+    ReferralStatus.UNDER_REVIEW,
+    ReferralStatus.ACCEPTED,
+    ReferralStatus.AWAITING_TRANSPORT,
+    ReferralStatus.TRANSPORT_ASSIGNED,
+    ReferralStatus.PICKED_UP,
+    ReferralStatus.IN_TRANSIT,
+    ReferralStatus.ARRIVED,
+    ReferralStatus.UNDER_CARE,
+    ReferralStatus.COMPLETED,
+    ReferralStatus.REJECTED,
+  ]);
+
+  const referrals: Referrals[] = referralStates.map(([status, urgency], i) => {
+    const patient = patients[(i * 3) % patients.length];
+    const facility = facilities[i % facilities.length];
     const createdAt = daysAgo(int(1, 45), int(9, 17));
     // Doctors and CHWs both refer; a CHW referral is usually the emergency one.
     const referredBy = urgency === ReferralUrgency.EMERGENCY ? pick(chws) : pick(doctors);
-    referralRows.push({
+    const coordinator =
+      facilityCoordinators.find((c) => c.facility?.id === facility.id) ?? admin;
+    const accepted = facilitySideStatuses.has(status);
+    const transportStatus = transportForStatus[status];
+    const reachedFacility = [
+      ReferralStatus.ARRIVED,
+      ReferralStatus.UNDER_CARE,
+      ReferralStatus.COMPLETED,
+    ].includes(status);
+    const closed = [
+      ReferralStatus.COMPLETED,
+      ReferralStatus.REJECTED,
+      ReferralStatus.CANCELLED,
+    ].includes(status);
+
+    return repo(Referrals).create({
       patient,
       referredBy,
       consultation: chance(0.6) ? pick(completed) : undefined,
+      destinationFacility: facility,
       facilityName: facility.name,
       facilityType: facility.type,
-      department: facility.dept,
+      department: facility.services?.[0]?.specialty ?? undefined,
+      sourceFacilityName: 'Medbridge CHW network',
       reason: pick([
         'Needs an ECG and cardiology review, not possible by chat.',
         'Suspected fracture - requires X-ray and immobilisation.',
@@ -1258,6 +1516,30 @@ async function seed() {
         'Vitals and symptom history attached to the patient record. Managed by CHW to date.',
       urgency,
       status,
+      requestedServices: pickN(
+        ['ECG', 'X-ray', 'Ultrasound', 'Cardiology review', 'Obstetric review'],
+        2,
+      ),
+      transportRequired: Boolean(transportStatus),
+      acceptedAt: accepted ? new Date(createdAt.getTime() + int(2, 12) * HOUR) : undefined,
+      acceptedBy: accepted ? coordinator : undefined,
+      rejectionReason:
+        status === ReferralStatus.REJECTED
+          ? 'No ICU bed available at the time of triage; advised the nearest medical college.'
+          : undefined,
+      expectedArrivalAt: accepted
+        ? new Date(createdAt.getTime() + int(6, 30) * HOUR)
+        : undefined,
+      arrivalInstructions: accepted
+        ? 'Report to the emergency desk with the referral code and patient card.'
+        : undefined,
+      arrivedAt: reachedFacility
+        ? new Date(createdAt.getTime() + int(10, 40) * HOUR)
+        : undefined,
+      underCareAt:
+        [ReferralStatus.UNDER_CARE, ReferralStatus.COMPLETED].includes(status)
+          ? new Date(createdAt.getTime() + int(12, 44) * HOUR)
+          : undefined,
       outcome:
         status === ReferralStatus.COMPLETED
           ? pick([
@@ -1269,12 +1551,292 @@ async function seed() {
           : status === ReferralStatus.CANCELLED
             ? 'Patient declined to travel; managing at home with CHW follow-up.'
             : undefined,
+      cancelledAt:
+        status === ReferralStatus.CANCELLED
+          ? new Date(createdAt.getTime() + int(3, 20) * HOUR)
+          : undefined,
+      cancelReason:
+        status === ReferralStatus.CANCELLED
+          ? 'Patient declined to travel; managing at home with CHW follow-up.'
+          : undefined,
+      closedAt: closed ? new Date(createdAt.getTime() + int(20, 80) * HOUR) : undefined,
+      statusChangedAt:
+        status === ReferralStatus.SENT || status === ReferralStatus.PENDING
+          ? createdAt
+          : new Date(createdAt.getTime() + int(4, 72) * HOUR),
+      statusVersion: status === ReferralStatus.SENT ? 1 : int(2, 6),
       createdAt,
-      updatedAt: status === ReferralStatus.PENDING ? createdAt : new Date(createdAt.getTime() + int(4, 72) * HOUR),
+      updatedAt: closed
+        ? new Date(createdAt.getTime() + int(20, 80) * HOUR)
+        : new Date(createdAt.getTime() + int(4, 72) * HOUR),
     });
   });
-  await repo(Referrals).save(referralRows);
-  track('referrals', referralRows.length);
+
+  await repo(Referrals).save(referrals);
+  for (const [i, referral] of referrals.entries()) {
+    referral.referralCode = `REF-${year}-${String(i + 1).padStart(6, '0')}`;
+  }
+  await repo(Referrals).save(referrals);
+  track('referrals', referrals.length);
+
+  // Status timeline. The path is the same ordered set of states the live
+  // service would have written, not an arbitrary pair of statuses.
+  const referralPaths: Partial<Record<ReferralStatus, ReferralStatus[]>> = {
+    [ReferralStatus.PENDING]: [ReferralStatus.PENDING],
+    [ReferralStatus.ACKNOWLEDGED]: [ReferralStatus.PENDING, ReferralStatus.ACKNOWLEDGED],
+    [ReferralStatus.SENT]: [ReferralStatus.SENT],
+    [ReferralStatus.UNDER_REVIEW]: [ReferralStatus.SENT, ReferralStatus.UNDER_REVIEW],
+    [ReferralStatus.ACCEPTED]: [ReferralStatus.SENT, ReferralStatus.UNDER_REVIEW, ReferralStatus.ACCEPTED],
+    [ReferralStatus.AWAITING_TRANSPORT]: [
+      ReferralStatus.SENT,
+      ReferralStatus.UNDER_REVIEW,
+      ReferralStatus.ACCEPTED,
+      ReferralStatus.AWAITING_TRANSPORT,
+    ],
+    [ReferralStatus.TRANSPORT_ASSIGNED]: [
+      ReferralStatus.SENT,
+      ReferralStatus.UNDER_REVIEW,
+      ReferralStatus.ACCEPTED,
+      ReferralStatus.AWAITING_TRANSPORT,
+      ReferralStatus.TRANSPORT_ASSIGNED,
+    ],
+    [ReferralStatus.IN_TRANSIT]: [
+      ReferralStatus.SENT,
+      ReferralStatus.UNDER_REVIEW,
+      ReferralStatus.ACCEPTED,
+      ReferralStatus.AWAITING_TRANSPORT,
+      ReferralStatus.TRANSPORT_ASSIGNED,
+      ReferralStatus.PICKED_UP,
+      ReferralStatus.IN_TRANSIT,
+    ],
+    [ReferralStatus.ARRIVED]: [
+      ReferralStatus.SENT,
+      ReferralStatus.UNDER_REVIEW,
+      ReferralStatus.ACCEPTED,
+      ReferralStatus.AWAITING_TRANSPORT,
+      ReferralStatus.TRANSPORT_ASSIGNED,
+      ReferralStatus.PICKED_UP,
+      ReferralStatus.IN_TRANSIT,
+      ReferralStatus.ARRIVED,
+    ],
+    [ReferralStatus.UNDER_CARE]: [
+      ReferralStatus.SENT,
+      ReferralStatus.UNDER_REVIEW,
+      ReferralStatus.ACCEPTED,
+      ReferralStatus.AWAITING_TRANSPORT,
+      ReferralStatus.TRANSPORT_ASSIGNED,
+      ReferralStatus.PICKED_UP,
+      ReferralStatus.IN_TRANSIT,
+      ReferralStatus.ARRIVED,
+      ReferralStatus.UNDER_CARE,
+    ],
+    [ReferralStatus.COMPLETED]: [
+      ReferralStatus.SENT,
+      ReferralStatus.UNDER_REVIEW,
+      ReferralStatus.ACCEPTED,
+      ReferralStatus.AWAITING_TRANSPORT,
+      ReferralStatus.TRANSPORT_ASSIGNED,
+      ReferralStatus.PICKED_UP,
+      ReferralStatus.IN_TRANSIT,
+      ReferralStatus.ARRIVED,
+      ReferralStatus.UNDER_CARE,
+      ReferralStatus.COMPLETED,
+    ],
+    [ReferralStatus.REJECTED]: [
+      ReferralStatus.SENT,
+      ReferralStatus.UNDER_REVIEW,
+      ReferralStatus.REJECTED,
+    ],
+    [ReferralStatus.CANCELLED]: [ReferralStatus.SENT, ReferralStatus.CANCELLED],
+  };
+
+  const historyRows: Partial<ReferralStatusHistory>[] = [];
+  referrals.forEach((referral, i) => {
+    const path = referralPaths[referral.status] ?? [referral.status];
+    const facilityCoordinator =
+      facilityCoordinators.find((c) => c.facility?.id === referral.destinationFacility?.id) ??
+      admin;
+    path.forEach((status, step) => {
+      historyRows.push({
+        referral,
+        fromStatus: step === 0 ? null : path[step - 1],
+        toStatus: status,
+        actor: step === 0 ? referral.referredBy : facilityCoordinator,
+        note:
+          step === 0
+            ? 'Referral created'
+            : status === ReferralStatus.COMPLETED
+              ? 'Outcome recorded'
+              : `Status changed to ${status.replace(/_/g, ' ').toLowerCase()}`,
+        createdAt: new Date(referral.createdAt.getTime() + step * int(2, 8) * HOUR + i * 1000),
+      });
+    });
+  });
+  await repo(ReferralStatusHistory).save(historyRows);
+  track('referral_status_history', historyRows.length);
+
+  // Outcomes for closed referrals.
+  const outcomeRows: Partial<ReferralOutcomes>[] = [];
+  referrals
+    .filter((r) => r.status === ReferralStatus.COMPLETED)
+    .forEach((referral) => {
+      const coordinator =
+        facilityCoordinators.find((c) => c.facility?.id === referral.destinationFacility?.id) ??
+        admin;
+      outcomeRows.push({
+        referral,
+        category: pick([
+          ReferralOutcomeCategory.TREATMENT_PROVIDED,
+          ReferralOutcomeCategory.ADMITTED,
+          ReferralOutcomeCategory.DISCHARGED,
+          ReferralOutcomeCategory.FURTHER_REFERRAL_REQUIRED,
+        ]),
+        receivingClinician: pick(doctors),
+        department: referral.department,
+        clinicalSummary: referral.outcome,
+        followUpRecommendation: pick([
+          'Review at the CHW clinic in 7 days.',
+          'Continue the prescribed medication and return if symptoms worsen.',
+          'Book a follow-up consultation on Medbridge within two weeks.',
+        ]),
+        furtherReferralRequired: chance(0.2),
+        submittedBy: coordinator,
+        completedAt: referral.closedAt,
+        createdAt: referral.closedAt,
+      });
+    });
+  await repo(ReferralOutcomes).save(outcomeRows);
+  track('referral_outcomes', outcomeRows.length);
+
+  // ---------- Transport requests ----------
+  const transports: TransportRequests[] = [];
+  for (const referral of referrals) {
+    const status = transportForStatus[referral.status];
+    if (!status) continue;
+    const assigned = status !== TransportStatus.REQUESTED;
+    transports.push(
+      repo(TransportRequests).create({
+        referral,
+        requestedBy: referral.referredBy,
+        assignedCoordinator: assigned ? pick(transportCoordinators) : undefined,
+        pickupLocation: referral.patient.address,
+        pickupArea: referral.patient.village,
+        destinationFacilityName: referral.facilityName,
+        priority:
+          referral.urgency === ReferralUrgency.EMERGENCY
+            ? TransportPriority.EMERGENCY
+            : referral.urgency === ReferralUrgency.URGENT
+              ? TransportPriority.URGENT
+              : TransportPriority.ROUTINE,
+        transportType:
+          referral.urgency === ReferralUrgency.EMERGENCY
+            ? TransportType.AMBULANCE_ADVANCED
+            : TransportType.AMBULANCE_BASIC,
+        specialInstructions:
+          referral.urgency === ReferralUrgency.EMERGENCY
+            ? 'Oxygen required. Call the receiving facility before departure.'
+            : undefined,
+        status,
+        assignedAt: assigned ? new Date(referral.createdAt.getTime() + 3 * HOUR) : undefined,
+        acceptedAt: assigned ? new Date(referral.createdAt.getTime() + 4 * HOUR) : undefined,
+        pickupConfirmedAt: [
+          TransportStatus.PICKUP_CONFIRMED,
+          TransportStatus.IN_TRANSIT,
+          TransportStatus.ARRIVED,
+          TransportStatus.COMPLETED,
+        ].includes(status)
+          ? new Date(referral.createdAt.getTime() + 6 * HOUR)
+          : undefined,
+        inTransitAt: [
+          TransportStatus.IN_TRANSIT,
+          TransportStatus.ARRIVED,
+          TransportStatus.COMPLETED,
+        ].includes(status)
+          ? new Date(referral.createdAt.getTime() + 7 * HOUR)
+          : undefined,
+        arrivedAt: [TransportStatus.ARRIVED, TransportStatus.COMPLETED].includes(status)
+          ? new Date(referral.createdAt.getTime() + 9 * HOUR)
+          : undefined,
+        completedAt: status === TransportStatus.COMPLETED ? referral.closedAt : undefined,
+        statusVersion: status === TransportStatus.REQUESTED ? 1 : int(2, 5),
+        createdAt: new Date(referral.createdAt.getTime() + 2 * HOUR),
+      }),
+    );
+  }
+  await repo(TransportRequests).save(transports);
+  for (const [i, row] of transports.entries()) {
+    row.transportCode = `TR-${year}-${String(i + 1).padStart(6, '0')}`;
+  }
+  await repo(TransportRequests).save(transports);
+  track('transport_requests', transports.length);
+
+  const transportPaths: Partial<Record<TransportStatus, TransportStatus[]>> = {
+    [TransportStatus.REQUESTED]: [TransportStatus.REQUESTED],
+    [TransportStatus.ASSIGNED]: [TransportStatus.REQUESTED, TransportStatus.ASSIGNED],
+    [TransportStatus.IN_TRANSIT]: [
+      TransportStatus.REQUESTED,
+      TransportStatus.ASSIGNED,
+      TransportStatus.ACCEPTED,
+      TransportStatus.PICKUP_CONFIRMED,
+      TransportStatus.IN_TRANSIT,
+    ],
+    [TransportStatus.ARRIVED]: [
+      TransportStatus.REQUESTED,
+      TransportStatus.ASSIGNED,
+      TransportStatus.ACCEPTED,
+      TransportStatus.PICKUP_CONFIRMED,
+      TransportStatus.IN_TRANSIT,
+      TransportStatus.ARRIVED,
+    ],
+    [TransportStatus.COMPLETED]: [
+      TransportStatus.REQUESTED,
+      TransportStatus.ASSIGNED,
+      TransportStatus.ACCEPTED,
+      TransportStatus.PICKUP_CONFIRMED,
+      TransportStatus.IN_TRANSIT,
+      TransportStatus.ARRIVED,
+      TransportStatus.COMPLETED,
+    ],
+  };
+  const transportHistoryRows: Partial<TransportStatusHistory>[] = [];
+  for (const row of transports) {
+    const path = transportPaths[row.status] ?? [row.status];
+    path.forEach((status, step) => {
+      transportHistoryRows.push({
+        transport: row,
+        fromStatus: step === 0 ? null : path[step - 1],
+        toStatus: status,
+        actor: step === 0 ? row.requestedBy : row.assignedCoordinator,
+        createdAt: new Date(row.createdAt.getTime() + step * int(1, 4) * HOUR),
+      });
+    });
+  }
+  await repo(TransportStatusHistory).save(transportHistoryRows);
+  track('transport_status_history', transportHistoryRows.length);
+
+  // Two unassigned requests so the transport queue is never empty on a fresh
+  // install, including one emergency that needs immediate attention.
+  const queuedTransports = [0, 1].map((n) => {
+    const referral = referrals[n];
+    return repo(TransportRequests).create({
+      referral,
+      requestedBy: referral.referredBy,
+      pickupLocation: referral.patient.address,
+      pickupArea: referral.patient.village,
+      destinationFacilityName: referral.facilityName,
+      priority: n === 0 ? TransportPriority.EMERGENCY : TransportPriority.URGENT,
+      transportType: TransportType.AMBULANCE_BASIC,
+      specialInstructions: n === 0 ? 'Patient cannot walk; stretcher required.' : undefined,
+      status: TransportStatus.REQUESTED,
+      createdAt: hoursAgo(n + 1),
+    });
+  });
+  await repo(TransportRequests).save(queuedTransports);
+  for (const [i, row] of queuedTransports.entries()) {
+    row.transportCode = `TR-${year}-${String(transports.length + i + 1).padStart(6, '0')}`;
+  }
+  await repo(TransportRequests).save(queuedTransports);
+  track('transport_requests', queuedTransports.length);
 
   // ---------- Appointments ----------
   const apptRows: Partial<Appointments>[] = [];
@@ -1467,6 +2029,8 @@ async function seed() {
   console.log(`  Pharmacist   pharmacist1@medbridge.com    (${pharmacistProfiles[0].name})`);
   console.log(`  Patient      patient1@medbridge.com       (${patients[0].fullName}, ${patients[0].mrn})`);
   console.log(`  Staff        staff1@medbridge.com         (front desk)`);
+  console.log(`  Facility     facility1@medbridge.com      (${facilities[0].name})`);
+  console.log(`  Transport    transport1@medbridge.com     (${transportCoordinators[0].transportProvider})`);
   console.log(`\n  Patients patient1..patient${PORTAL_LOGINS}@medbridge.com all have portal logins.`);
   console.log(`  Latest CRITICAL triage: ${criticalPatient.fullName} (${criticalPatient.mrn}), patient id ${criticalPatient.id}.`);
 

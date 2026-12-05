@@ -7,6 +7,10 @@ export enum UserRole {
   PATIENT = 'PATIENT',
   PHARMACIST = 'PHARMACIST',
   STAFF = 'STAFF',
+  /** Staff member acting for one receiving facility. Scoped by Users.facility. */
+  FACILITY_COORDINATOR = 'FACILITY_COORDINATOR',
+  /** Staff member acting for a transport provider. Scoped by transport assignments. */
+  TRANSPORT_COORDINATOR = 'TRANSPORT_COORDINATOR',
 }
 
 export enum TriageStatus {
@@ -44,6 +48,16 @@ export enum NotificationType {
   APPOINTMENT_REMINDER = 'APPOINTMENT_REMINDER',
   LOW_STOCK = 'LOW_STOCK',
   ASSIGNMENT = 'ASSIGNMENT',
+  REFERRAL_CREATED = 'REFERRAL_CREATED',
+  REFERRAL_RECEIVED = 'REFERRAL_RECEIVED',
+  REFERRAL_ACCEPTED = 'REFERRAL_ACCEPTED',
+  REFERRAL_REJECTED = 'REFERRAL_REJECTED',
+  REFERRAL_ARRIVAL = 'REFERRAL_ARRIVAL',
+  REFERRAL_OUTCOME = 'REFERRAL_OUTCOME',
+  REFERRAL_CANCELLED = 'REFERRAL_CANCELLED',
+  TRANSPORT_REQUESTED = 'TRANSPORT_REQUESTED',
+  TRANSPORT_ASSIGNED = 'TRANSPORT_ASSIGNED',
+  TRANSPORT_STATUS = 'TRANSPORT_STATUS',
 }
 
 export enum StockAction {
@@ -64,11 +78,90 @@ export enum ReferralUrgency {
   EMERGENCY = 'EMERGENCY',
 }
 
+/**
+ * Closed-loop referral lifecycle.
+ *
+ * PENDING and ACKNOWLEDGED are deliberately retained: they are values already
+ * stored in production from the previous, simpler referral feature. New rows
+ * start at SENT and use the richer states below.
+ */
 export enum ReferralStatus {
   PENDING = 'PENDING',
   ACKNOWLEDGED = 'ACKNOWLEDGED',
+  CREATED = 'CREATED',
+  SENT = 'SENT',
+  UNDER_REVIEW = 'UNDER_REVIEW',
+  ACCEPTED = 'ACCEPTED',
+  REJECTED = 'REJECTED',
+  AWAITING_TRANSPORT = 'AWAITING_TRANSPORT',
+  AWAITING_ARRIVAL = 'AWAITING_ARRIVAL',
+  TRANSPORT_ASSIGNED = 'TRANSPORT_ASSIGNED',
+  PICKED_UP = 'PICKED_UP',
+  IN_TRANSIT = 'IN_TRANSIT',
+  ARRIVED = 'ARRIVED',
+  UNDER_CARE = 'UNDER_CARE',
   COMPLETED = 'COMPLETED',
   CANCELLED = 'CANCELLED',
+  EXPIRED = 'EXPIRED',
+  TRANSPORT_CANCELLED = 'TRANSPORT_CANCELLED',
+  NO_SHOW = 'NO_SHOW',
+}
+
+export enum FacilityType {
+  DISTRICT_HOSPITAL = 'DISTRICT_HOSPITAL',
+  HEALTH_CENTRE = 'HEALTH_CENTRE',
+  MEDICAL_COLLEGE = 'MEDICAL_COLLEGE',
+  PRIVATE_HOSPITAL = 'PRIVATE_HOSPITAL',
+  DIAGNOSTIC_CENTRE = 'DIAGNOSTIC_CENTRE',
+  SPECIALIST_CLINIC = 'SPECIALIST_CLINIC',
+  OTHER = 'OTHER',
+}
+
+/** How trustworthy a service/availability row is right now. */
+export enum AvailabilityStatus {
+  VERIFIED = 'VERIFIED',
+  REPORTED = 'REPORTED',
+  UNKNOWN = 'UNKNOWN',
+}
+
+export enum ReferralOutcomeCategory {
+  TREATMENT_PROVIDED = 'TREATMENT_PROVIDED',
+  ADMITTED = 'ADMITTED',
+  FURTHER_REFERRAL_REQUIRED = 'FURTHER_REFERRAL_REQUIRED',
+  DISCHARGED = 'DISCHARGED',
+  TRANSFERRED = 'TRANSFERRED',
+  UNABLE_TO_COMPLETE = 'UNABLE_TO_COMPLETE',
+  OTHER = 'OTHER',
+}
+
+export enum ReferralAttachmentKind {
+  REFERRAL = 'REFERRAL',
+  OUTCOME = 'OUTCOME',
+}
+
+export enum TransportStatus {
+  REQUESTED = 'REQUESTED',
+  ASSIGNED = 'ASSIGNED',
+  ACCEPTED = 'ACCEPTED',
+  REJECTED = 'REJECTED',
+  PICKUP_CONFIRMED = 'PICKUP_CONFIRMED',
+  IN_TRANSIT = 'IN_TRANSIT',
+  ARRIVED = 'ARRIVED',
+  COMPLETED = 'COMPLETED',
+  CANCELLED = 'CANCELLED',
+}
+
+export enum TransportPriority {
+  ROUTINE = 'ROUTINE',
+  URGENT = 'URGENT',
+  EMERGENCY = 'EMERGENCY',
+}
+
+export enum TransportType {
+  AMBULANCE_BASIC = 'AMBULANCE_BASIC',
+  AMBULANCE_ADVANCED = 'AMBULANCE_ADVANCED',
+  NON_EMERGENCY_VAN = 'NON_EMERGENCY_VAN',
+  OTHER = 'OTHER',
 }
 
 export enum DiaryMood {

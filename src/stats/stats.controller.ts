@@ -42,4 +42,16 @@ export class StatsController {
   patient(@Req() req: any) {
     return this.statsService.patient(req.user.id);
   }
+
+  @Get('facility')
+  @Roles(UserRole.FACILITY_COORDINATOR, UserRole.ADMIN)
+  facility(@Req() req: any, @Query('days') days?: string) {
+    return this.statsService.facility(req.user.id, days ? Number(days) : 30);
+  }
+
+  @Get('transport')
+  @Roles(UserRole.TRANSPORT_COORDINATOR, UserRole.ADMIN)
+  transport(@Req() req: any, @Query('days') days?: string) {
+    return this.statsService.transport(req.user.id, days ? Number(days) : 30);
+  }
 }

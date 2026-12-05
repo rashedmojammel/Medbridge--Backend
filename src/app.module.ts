@@ -85,6 +85,8 @@ import { NotificationsModule } from './notifications/notifications.module';
 import { AuditModule } from './audit/audit.module';
 import { SettingsModule } from './settings/settings.module';
 import { ReferralsModule } from './referrals/referrals.module';
+import { FacilitiesModule } from './facilities/facilities.module';
+import { TransportsModule } from './transports/transports.module';
 import { AvailabilityModule } from './availability/availability.module';
 import { TemplatesModule } from './templates/templates.module';
 import { DiaryModule } from './diary/diary.module';
@@ -139,6 +141,8 @@ import { OrdersModule } from './orders/orders.module';
     AuditModule,
     SettingsModule,
     // new feature modules
+    FacilitiesModule,
+    TransportsModule,
     ReferralsModule,
     AvailabilityModule,
     TemplatesModule,

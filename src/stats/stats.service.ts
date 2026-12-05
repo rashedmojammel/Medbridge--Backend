@@ -5,6 +5,8 @@ import {
   ConsultationStatus,
   DispenseStatus,
   PrescriptionStatus,
+  ReferralStatus,
+  TransportStatus,
   TriageStatus,
   UserRole,
 } from '../auth/user-role.enum';
@@ -13,7 +15,9 @@ import { MedicineInventory } from '../medicines/medicine-inventory.entity';
 import { Medicines } from '../medicines/medicines.entity';
 import { Patients } from '../patients/patients.entity';
 import { Prescriptions } from '../prescriptions/prescriptions.entity';
+import { Referrals } from '../referrals/referrals.entity';
 import { SymptomReports } from '../triage/symptom-reports.entity';
+import { TransportRequests } from '../transports/transport-requests.entity';
 import { Users } from '../users/users.entity';
 
 /**
@@ -31,6 +35,8 @@ export class StatsService {
     @InjectRepository(Medicines) private medsRepo: Repository<Medicines>,
     @InjectRepository(MedicineInventory) private invRepo: Repository<MedicineInventory>,
     @InjectRepository(SymptomReports) private reportsRepo: Repository<SymptomReports>,
+    @InjectRepository(Referrals) private referralsRepo: Repository<Referrals>,
+    @InjectRepository(TransportRequests) private transportRepo: Repository<TransportRequests>,
   ) {}
 
   private since(days: number): Date {
@@ -249,6 +255,137 @@ export class StatsService {
       medicines: { total: totalMedicines, lowStock, outOfStock },
       dispensing: { pending: pendingDispense, completedInPeriod: dispensedInPeriod },
       unitsInStock: Number(units ?? 0),
+    };
+  }
+
+  async facility(userId: number, days = 30) {
+    const from = this.since(days);
+    const me = await this.usersRepo.findOne({
+      where: { id: userId },
+      relations: { facility: true },
+    });
+    if (!me?.facility) {
+      return {
+        periodDays: days,
+        facility: null,
+        received: { total: 0, inPeriod: 0, waitingReview: 0, emergency: 0 },
+        active: 0,
+        awaitingArrival: 0,
+        arrived: 0,
+        completedInPeriod: 0,
+        rejectedInPeriod: 0,
+      };
+    }
+    const facilityId = me.facility.id;
+    const base = () =>
+      this.referralsRepo
+        .createQueryBuilder('r')
+        .leftJoin('r.destinationFacility', 'df')
+        .where('df.id = :facilityId', { facilityId });
+
+    const [total, inPeriod, waitingReview, emergency, active, awaitingArrival, arrived, completed, rejected] =
+      await Promise.all([
+        base().getCount(),
+        base().andWhere('r.createdAt >= :from', { from }).getCount(),
+        base()
+          .andWhere('r.status IN (:...s)', {
+            s: [ReferralStatus.SENT, ReferralStatus.PENDING, ReferralStatus.UNDER_REVIEW],
+          })
+          .getCount(),
+        base()
+          .andWhere('r.urgency = :u', { u: 'EMERGENCY' })
+          .andWhere('r.status NOT IN (:...closed)', {
+            closed: [ReferralStatus.COMPLETED, ReferralStatus.REJECTED, ReferralStatus.CANCELLED],
+          })
+          .getCount(),
+        base()
+          .andWhere('r.status NOT IN (:...closed)', {
+            closed: [
+              ReferralStatus.COMPLETED,
+              ReferralStatus.REJECTED,
+              ReferralStatus.CANCELLED,
+              ReferralStatus.EXPIRED,
+            ],
+          })
+          .getCount(),
+        base()
+          .andWhere('r.status = :s', { s: ReferralStatus.AWAITING_ARRIVAL })
+          .getCount(),
+        base().andWhere('r.status = :s', { s: ReferralStatus.ARRIVED }).getCount(),
+        base()
+          .andWhere('r.closedAt >= :from', { from })
+          .andWhere('r.status = :s', { s: ReferralStatus.COMPLETED })
+          .getCount(),
+        base()
+          .andWhere('r.status = :s', { s: ReferralStatus.REJECTED })
+          .andWhere('r.closedAt >= :from', { from })
+          .getCount(),
+      ]);
+
+    return {
+      periodDays: days,
+      facility: { id: me.facility.id, name: me.facility.name, district: me.facility.district },
+      received: { total, inPeriod, waitingReview, emergency },
+      active,
+      awaitingArrival,
+      arrived,
+      completedInPeriod: completed,
+      rejectedInPeriod: rejected,
+    };
+  }
+
+  async transport(userId: number, days = 30) {
+    const from = this.since(days);
+    const base = () => this.transportRepo.createQueryBuilder('t');
+
+    const [requested, assignedToMe, active, completed, cancelled, emergency] = await Promise.all([
+      base().andWhere('t.status = :s', { s: TransportStatus.REQUESTED }).getCount(),
+      base()
+        .leftJoin('t.assignedCoordinator', 'ac')
+        .andWhere('ac.id = :userId', { userId })
+        .andWhere('t.status IN (:...s)', {
+          s: [
+            TransportStatus.ASSIGNED,
+            TransportStatus.ACCEPTED,
+            TransportStatus.PICKUP_CONFIRMED,
+            TransportStatus.IN_TRANSIT,
+            TransportStatus.ARRIVED,
+          ],
+        })
+        .getCount(),
+      base()
+        .andWhere('t.status NOT IN (:...closed)', {
+          closed: [
+            TransportStatus.COMPLETED,
+            TransportStatus.CANCELLED,
+            TransportStatus.REJECTED,
+          ],
+        })
+        .getCount(),
+      base()
+        .andWhere('t.status = :s', { s: TransportStatus.COMPLETED })
+        .andWhere('t.completedAt >= :from', { from })
+        .getCount(),
+      base()
+        .andWhere('t.status = :s', { s: TransportStatus.CANCELLED })
+        .andWhere('t.cancelledAt >= :from', { from })
+        .getCount(),
+      base()
+        .andWhere('t.priority = :p', { p: 'EMERGENCY' })
+        .andWhere('t.status NOT IN (:...closed)', {
+          closed: [TransportStatus.COMPLETED, TransportStatus.CANCELLED],
+        })
+        .getCount(),
+    ]);
+
+    return {
+      periodDays: days,
+      requested,
+      assignedToMe,
+      active,
+      completedInPeriod: completed,
+      cancelledInPeriod: cancelled,
+      emergencyOpen: emergency,
     };
   }
 

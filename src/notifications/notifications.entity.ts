@@ -23,6 +23,13 @@ export class Notifications {
   @Column({ nullable: true })
   refId: number; // links to consultation/prescription/medicine/etc.
 
+  /**
+   * In-app route the user is authorized to open. Deliberately generic because
+   * notification payloads must never contain clinical detail.
+   */
+  @Column({ nullable: true })
+  link: string;
+
   @Index()
   @Column({ default: false })
   isRead: boolean;
