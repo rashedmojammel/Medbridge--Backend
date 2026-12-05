@@ -1,4 +1,4 @@
-import { Column, CreateDateColumn, Entity, ManyToOne, PrimaryGeneratedColumn } from 'typeorm';
+import { Column, CreateDateColumn, Entity, Index, ManyToOne, PrimaryGeneratedColumn } from 'typeorm';
 import { VisitOutcome } from '../auth/user-role.enum';
 import { Patients } from '../patients/patients.entity';
 import { Users } from '../users/users.entity';
@@ -9,16 +9,21 @@ import { Users } from '../users/users.entity';
  * coverage and currently leave no trace in the system at all.
  */
 @Entity()
+@Index(['chw', 'visitDate'])
+@Index(['patient', 'visitDate'])
 export class FieldVisits {
   @PrimaryGeneratedColumn()
   id: number;
 
+  @Index()
   @ManyToOne(() => Patients, { eager: true, onDelete: 'CASCADE' })
   patient: Patients;
 
+  @Index()
   @ManyToOne(() => Users, { eager: true })
   chw: Users;
 
+  @Index()
   @Column({ type: 'date' })
   visitDate: string;
 

@@ -79,17 +79,31 @@ const ENTITIES = [
   PrescriptionTemplates, TemplateItems, SystemSettings, AuditLogs, PasswordResets,
 ];
 
-const dataSource = new DataSource({
-  type: 'postgres',
-  host: process.env.DATABASE_HOST || 'localhost',
-  port: Number(process.env.DATABASE_PORT) || 5432,
-  username: process.env.DATABASE_USER || 'postgres',
-  password: process.env.DATABASE_PASSWORD,
-  database: process.env.DATABASE_NAME || 'medbridge',
-  entities: ENTITIES,
-  synchronize: true,
-  ssl: process.env.DATABASE_HOST !== 'localhost' ? { rejectUnauthorized: false } : false,
-});
+// Prefer a single DATABASE_URL (Render and most hosts provide one) so that
+// `npm run seed` targets the same database the app uses. Without this the
+// seed silently connects to localhost even when DATABASE_URL points at the
+// production database, leaving the live app with an empty user table.
+const databaseUrl = process.env.DATABASE_URL;
+
+const dataSource = databaseUrl
+  ? new DataSource({
+      type: 'postgres',
+      url: databaseUrl,
+      entities: ENTITIES,
+      synchronize: true,
+      ssl: { rejectUnauthorized: false },
+    })
+  : new DataSource({
+      type: 'postgres',
+      host: process.env.DATABASE_HOST || 'localhost',
+      port: Number(process.env.DATABASE_PORT) || 5432,
+      username: process.env.DATABASE_USER || 'postgres',
+      password: process.env.DATABASE_PASSWORD,
+      database: process.env.DATABASE_NAME || 'medbridge',
+      entities: ENTITIES,
+      synchronize: true,
+      ssl: process.env.DATABASE_HOST !== 'localhost' ? { rejectUnauthorized: false } : false,
+    });
 
 // ---------------------------------------------------------------------------
 // Profile photos - paste your own hosted image links here, in any order.

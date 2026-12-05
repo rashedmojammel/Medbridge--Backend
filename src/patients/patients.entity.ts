@@ -1,15 +1,17 @@
 import {
-  Column, CreateDateColumn, Entity, JoinColumn, ManyToOne, OneToOne,
+  Column, CreateDateColumn, Entity, Index, JoinColumn, ManyToOne, OneToOne,
   PrimaryGeneratedColumn, UpdateDateColumn,
 } from 'typeorm';
 import { Users } from '../users/users.entity';
 
 @Entity()
+@Index(['registeredBy', 'createdAt'])
 export class Patients {
   @PrimaryGeneratedColumn()
   id: number;
 
   /** Nullable on purpose: CHW-registered rural patients may have no login account */
+  @Index()
   @OneToOne(() => Users, { nullable: true, eager: true })
   @JoinColumn()
   user: Users;
@@ -41,6 +43,7 @@ export class Patients {
   @Column({ nullable: true })
   village: string;
 
+  @Index()
   @Column({ nullable: true })
   district: string;
 
@@ -62,9 +65,11 @@ export class Patients {
   @Column({ nullable: true })
   currentMedications: string;
 
+  @Index()
   @ManyToOne(() => Users, { nullable: true })
   registeredBy: Users; // the CHW
 
+  @Index()
   @CreateDateColumn()
   createdAt: Date;
 

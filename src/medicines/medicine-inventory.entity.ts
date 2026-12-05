@@ -1,5 +1,5 @@
 import {
-  Column, Entity, JoinColumn, ManyToOne, OneToOne, PrimaryGeneratedColumn, UpdateDateColumn,
+  Column, Entity, Index, JoinColumn, ManyToOne, OneToOne, PrimaryGeneratedColumn, UpdateDateColumn,
 } from 'typeorm';
 import { Users } from '../users/users.entity';
 import { Medicines } from './medicines.entity';
@@ -9,6 +9,7 @@ export class MedicineInventory {
   @PrimaryGeneratedColumn()
   id: number;
 
+  @Index()
   @OneToOne(() => Medicines, (m) => m.inventory, { onDelete: 'CASCADE' })
   @JoinColumn()
   medicine: Medicines;
@@ -19,6 +20,7 @@ export class MedicineInventory {
   @Column({ default: 10 })
   threshold: number;
 
+  @Index()
   @ManyToOne(() => Users, { nullable: true })
   updatedBy: Users;
 

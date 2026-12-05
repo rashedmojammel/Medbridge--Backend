@@ -43,16 +43,27 @@ export class NotificationsService {
   ) {
     const usersRepo = manager ? manager.getRepository(Users) : this.usersRepo;
     const users = await usersRepo.find({ where: { role, isActive: true } });
-    for (const u of users) {
-      await this.create(u.id, type, title, body, refId, manager);
-    }
+    if (!users.length) return;
+
+    // One multi-row INSERT instead of one round-trip per recipient.
+    const repo = manager ? manager.getRepository(Notifications) : this.notifRepo;
+    await repo.save(
+      users.map((u) =>
+        repo.create({ user: { id: u.id } as any, type, title, body, refId }),
+      ),
+    );
   }
 
   /** FR-9.2 */
   async listFor(userId: number, unreadOnly = false) {
     const where: any = { user: { id: userId } };
     if (unreadOnly) where.isRead = false;
-    const notifications = await this.notifRepo.find({ where, order: { createdAt: 'DESC' } });
+    // Cap the payload — the bell panel never renders more than a screenful.
+    const notifications = await this.notifRepo.find({
+      where,
+      order: { createdAt: 'DESC' },
+      take: 200,
+    });
     const unreadCount = await this.notifRepo.count({ where: { user: { id: userId }, isRead: false } });
     return { notifications, unreadCount };
   }

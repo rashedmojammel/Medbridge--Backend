@@ -1,4 +1,4 @@
-import { Column, CreateDateColumn, Entity, ManyToOne, PrimaryGeneratedColumn } from 'typeorm';
+import { Column, CreateDateColumn, Entity, Index, ManyToOne, PrimaryGeneratedColumn } from 'typeorm';
 import { Medicines } from '../medicines/medicines.entity';
 import { Users } from '../users/users.entity';
 import { Prescriptions } from './prescriptions.entity';
@@ -14,9 +14,11 @@ export class DispenseRecords {
   @PrimaryGeneratedColumn()
   id: number;
 
+  @Index()
   @ManyToOne(() => Prescriptions, { onDelete: 'CASCADE' })
   prescription: Prescriptions;
 
+  @Index()
   @ManyToOne(() => Medicines, { eager: true })
   medicine: Medicines;
 
@@ -29,6 +31,7 @@ export class DispenseRecords {
   @Column({ type: 'text', nullable: true })
   notes: string;
 
+  @Index()
   @CreateDateColumn()
   dispensedAt: Date;
 }

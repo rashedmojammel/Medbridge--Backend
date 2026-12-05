@@ -3,6 +3,7 @@ import { NestFactory, Reflector } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
+import compression from 'compression';
 import { join } from 'path';
 import * as fs from 'fs';
 import { AppModule } from './app.module';
@@ -11,6 +12,9 @@ import { TransformInterceptor } from './transform.interceptor';
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
 
+  // gzip JSON/list responses — the dashboard endpoints return sizeable arrays.
+  app.use(compression());
+  app.disable('x-powered-by');
   app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 
   // CORS_ORIGIN can be a single origin or a comma-separated list, e.g.
@@ -47,7 +51,8 @@ async function bootstrap() {
   );
   const uploadsDir = join(process.cwd(), 'uploads');
   if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
-  app.useStaticAssets(uploadsDir, { prefix: '/uploads/' });
+  // Uploaded files never change once written, so let browsers keep them for a week.
+  app.useStaticAssets(uploadsDir, { prefix: '/uploads/', maxAge: '7d' });
 
   // Swagger API docs (dev)
   const config = new DocumentBuilder()

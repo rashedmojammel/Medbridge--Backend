@@ -1,5 +1,5 @@
 import {
-  Column, CreateDateColumn, Entity, ManyToOne, OneToMany, PrimaryGeneratedColumn,
+  Column, CreateDateColumn, Entity, Index, ManyToOne, OneToMany, PrimaryGeneratedColumn,
 } from 'typeorm';
 import { ConsultationStatus } from '../auth/user-role.enum';
 import { Patients } from '../patients/patients.entity';
@@ -7,16 +7,21 @@ import { Users } from '../users/users.entity';
 import { ChatMessages } from './chat-messages.entity';
 
 @Entity()
+@Index(['doctor', 'scheduledAt'])
+@Index(['patient', 'scheduledAt'])
 export class Consultations {
   @PrimaryGeneratedColumn()
   id: number;
 
+  @Index()
   @ManyToOne(() => Patients, { eager: true })
   patient: Patients;
 
+  @Index()
   @ManyToOne(() => Users, { eager: true })
   doctor: Users;
 
+  @Index()
   @ManyToOne(() => Users, { nullable: true })
   scheduledBy: Users; // CHW
 
@@ -26,6 +31,7 @@ export class Consultations {
   @Column({ nullable: true })
   reason: string;
 
+  @Index()
   @Column({ type: 'enum', enum: ConsultationStatus, default: ConsultationStatus.SCHEDULED })
   status: ConsultationStatus;
 

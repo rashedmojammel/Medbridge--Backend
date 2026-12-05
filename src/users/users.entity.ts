@@ -1,10 +1,11 @@
 import { Exclude } from 'class-transformer';
 import {
-  Column, CreateDateColumn, Entity, PrimaryGeneratedColumn, UpdateDateColumn,
+  Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn, UpdateDateColumn,
 } from 'typeorm';
 import { UserRole } from '../auth/user-role.enum';
 
 @Entity()
+@Index(['role', 'isActive'])
 export class Users {
   @PrimaryGeneratedColumn()
   id: number;
