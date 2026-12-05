@@ -12,7 +12,28 @@ async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
 
   app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
-  app.enableCors({ origin: process.env.CORS_ORIGIN || 'http://localhost:3000' });
+
+  // CORS_ORIGIN can be a single origin or a comma-separated list, e.g.
+  //   CORS_ORIGIN=https://medbridgecare.vercel.app,https://medbridgecare-git-main.vercel.app
+  // Trailing slashes are stripped because a browser's Origin header never has
+  // one — without this an env value like "https://site.vercel.app/" would
+  // never match and every cross-origin request would be blocked.
+  const allowedOrigins = (process.env.CORS_ORIGIN || 'http://localhost:3000')
+    .split(',')
+    .map((origin) => origin.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
+
+  app.enableCors({
+    origin: (origin, callback) => {
+      // No Origin header = same-origin, curl, server-to-server: allow.
+      if (!origin) return callback(null, true);
+      const requested = origin.replace(/\/+$/, '');
+      callback(
+        null,
+        allowedOrigins.includes('*') || allowedOrigins.includes(requested),
+      );
+    },
+  });
 
   // Validate every incoming DTO; strip and reject unknown fields
   app.useGlobalPipes(
